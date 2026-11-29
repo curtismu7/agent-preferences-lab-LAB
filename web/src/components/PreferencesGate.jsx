@@ -177,7 +177,7 @@ function CustomPrefs({ onResult, resetSignal }) {
   return scenario;
 }
 
-export default function PreferencesGate({ story, resetSignal, requestedId, onSelect, live }) {
+export default function PreferencesGate({ story, resetSignal, requestedId, onSelect, live, onRun = null }) {
   const known = (v) => story.scenarios.some((s) => s.id === v);
   const [id, setId] = useState(known(requestedId) ? requestedId : story.scenarios[0].id);
   useEffect(() => { if (known(requestedId)) setId(requestedId); }, [requestedId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -210,10 +210,10 @@ export default function PreferencesGate({ story, resetSignal, requestedId, onSel
     const tool = story.tools.find((t) => t.name === sc.tool) || story.tools[0];
     const res = await runTool({ tool: sc.tool, params: tool.sampleAmount !== null ? { amount: tool.sampleAmount } : {}, scenario: sc.id }).catch(() => ({ ok: false, status: 0, body: {} }));
     if (drop()) return;
-    if (res.ok || res.body.decision) setRun(res.body); else { setRun(null); setFail(`Could not evaluate (${res.body.error || res.status}).`); }
-  }, [story]);
+    if (res.ok || res.body.decision) { setRun(res.body); onRun?.(res.body); } else { setRun(null); onRun?.(null); setFail(`Could not evaluate (${res.body.error || res.status}).`); }
+  }, [story, onRun]);
 
-  useEffect(() => { setRun(null); }, [resetSignal]);
+  useEffect(() => { setRun(null); onRun?.(null); }, [resetSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { runScenario(id); }, [id, resetSignal, runScenario]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -227,7 +227,7 @@ export default function PreferencesGate({ story, resetSignal, requestedId, onSel
       </section>
       {prefs && <PreferenceEditor current={prefs} onSaved={(p) => setPrefsState(p)} />}
       <ProtectPanel detected={detected.detectedAgent} detectedRule={detected.detectedRule} onEvaluated={(res) => setDetected({ detectedAgent: res.body.detectedAgent, detectedRule: res.body.botDetection })} />
-      <ToolCall tools={story.tools} onResult={(r) => setRun(r)} />
+      <ToolCall tools={story.tools} onResult={(r) => { setRun(r); onRun?.(r); }} />
       <section className="panel" aria-labelledby="res-h">
         <h2 id="res-h"><span className="step-num" aria-hidden="true">5</span>Gate result</h2>
         {fail && <p className="field-error" role="alert">{fail}</p>}

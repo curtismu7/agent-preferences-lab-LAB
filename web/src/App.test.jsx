@@ -186,14 +186,18 @@ describe("diagram tab", () => {
 });
 
 describe("talk track and presenter mode", () => {
-  it("lists the talk track; presenter mode keeps the mode modal and shows the say-text; Esc leaves", async () => {
+  it("lists the talk track; the open modal swallows P; after Got it presenter mode shows the say-text; Esc leaves", async () => {
     await ready();
     await userEvent.click(screen.getByRole("link", { name: "Talk track" }));
     expect(screen.getByTestId("talk-track-list")).toHaveTextContent("Everything is simulated.");
     await userEvent.click(screen.getByRole("link", { name: "Preference gate" }));
+    // the modal owns the keyboard while it is open: P reaches nothing behind it
+    expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK/);
+    await userEvent.keyboard("p");
+    expect(document.querySelector(".app--presenter")).toBeNull();
+    fireEvent.click(screen.getByTestId("mode-modal-ok"));
     await userEvent.keyboard("p");
     expect(await screen.findByTestId("presenter-say")).toHaveTextContent("The user sets what their agent may do.");
-    expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK/);
     expect(document.querySelector(".app--presenter")).not.toBeNull();
     await userEvent.keyboard("{Escape}");
     expect(document.querySelector(".app--presenter")).toBeNull();
@@ -237,21 +241,24 @@ describe("the mode modal: every state the old banner had, and no banner left", (
     await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveTextContent(MODE_LINES.hosted));
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
   });
-  it("while nothing has answered, and when both calls fail, the modal says MOCK and that it could be the local or the hosted build", async () => {
-    override.info = () => Promise.reject(new Error("down"));
+  it("shows nothing while /api/info is in flight, and nothing when it fails: the mode is not known", async () => {
+    let fail;
+    override.info = () => new Promise((_r, rej) => { fail = () => rej(new Error("down")); });
     override.scenarios = () => Promise.reject(new Error("down"));
     render(<App />);
-    const modal = await screen.findByTestId("mode-modal");
-    expect(modal).toHaveTextContent(MODE_LINES.unknown);
-    expect(modal).toHaveTextContent(/local or the hosted/);
-    expect(modal).toHaveAttribute("data-mode", "mock");
+    await screen.findByRole("alert");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    fail();
+    await waitFor(() => expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock"));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
-  it("Real: MOCK until /api/info answers, then REAL, with the line that says the page is still mock", async () => {
+  it("Real: nothing until /api/info answers, then REAL, with the line that says the page is still mock", async () => {
     let release;
     const held = new Promise((r) => { release = r; });
     override.info = () => held;
     render(<App />);
-    expect(await screen.findByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
+    await screen.findByTestId("top-menu");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
     release({ ok: true, status: 200, json: async () => ({ mode: "real", simulated: true, hosted: false, realAvailable: true }) });
     await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "real"));
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^REAL.*still mock.*Nothing here calls a real gateway/);

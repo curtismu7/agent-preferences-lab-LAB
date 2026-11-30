@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CAST, VERTICALS, fill, unfilled } from '../src/cast.js';
-import { rawStory, buildStory } from '../src/story.js';
+import { DEFAULT_CAST, DEFAULT_VERTICAL, VERTICALS, fill, fillDeep, unfilled, verticalFrom } from '../src/cast.js';
+import { rawStory, buildStory, renderTalkTrackMarkdown } from '../src/story.js';
 import { evaluatePreferences, normalizePreferences, getRequiredTier, TOOLS } from '../src/preferences.js';
 import { scanHosts } from '../src/safety.js';
 import { rawDiagram } from '../src/diagramData.js';
@@ -10,7 +10,27 @@ const all = () => JSON.stringify([rawStory(), rawDiagram()]);
 
 test('every {{token}} in the story and diagram data is defined by every vertical (fails on an undefined token)', () => {
   for (const [name, cast] of Object.entries(VERTICALS)) assert.deepEqual(unfilled(all(), cast), [], name);
-  assert.equal(Object.keys(VERTICALS).length, 3);
+  assert.equal(Object.keys(VERTICALS).length, 4);
+});
+
+test('the default vertical is airlines (AirGuard Airlines) and the three older packs are still there', () => {
+  assert.equal(DEFAULT_VERTICAL, 'airlines');
+  assert.equal(DEFAULT_CAST.castBrand, 'AirGuard Airlines');
+  assert.equal(DEFAULT_CAST.castHost, 'airguard');
+  assert.equal(DEFAULT_CAST.castAgentId, 'passenger-chat-agent');
+  assert.deepEqual(Object.keys(VERTICALS).sort(), ['airlines', 'finance', 'health', 'retail']);
+  assert.equal(VERTICALS.retail.castBrand, 'Northwind Retail');
+  assert.equal(VERTICALS.health.castBrand, 'Contoso Health');
+  assert.equal(VERTICALS.finance.castBrand, 'Fabrikam Bank');
+  for (const id of ['', 'nope', '__proto__', undefined]) assert.equal(verticalFrom(id), 'airlines', String(id));
+});
+
+test('retired-names sweep: the rendered airline story, diagram and talk track carry none of the old brands', () => {
+  const rendered = JSON.stringify([buildStory(VERTICALS.airlines), fillDeep(rawDiagram(), VERTICALS.airlines), renderTalkTrackMarkdown(VERTICALS.airlines)]);
+  assert.match(rendered, /AirGuard Airlines/);
+  assert.deepEqual(unfilled(rendered, VERTICALS.airlines), []);
+  assert.doesNotMatch(rendered, /Fabrikam|Northwind|Contoso|Harbor|Vellum|Skyline|Meridian|Tessera|SkyHigh|AeroGuard Air|Larkspur|Aurelia|Mock Air/i);
+  assert.doesNotMatch(rendered, /orders-agent|claims-agent|payments-agent/);
 });
 
 test('the check itself catches an undefined token and leaves it visible', () => {

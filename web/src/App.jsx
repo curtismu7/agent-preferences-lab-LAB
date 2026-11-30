@@ -31,7 +31,7 @@ const hashParts = () => {
 };
 
 export default function App() {
-  const [vertical, setVertical] = useState("retail");
+  const [vertical, setVertical] = useState("airlines");
   const [story, setStory] = useState(null);
   const [info, setInfo] = useState(undefined); // undefined = loading, null = failed
   const [error, setError] = useState(null);
@@ -105,7 +105,7 @@ export default function App() {
             if (res.ok) { window.location.reload(); }
             else setResetMsg(res.body?.detail || "Could not switch mode.");
           }, realAvailable: info ? info.realAvailable : null, realHint: info?.realAvailable ? undefined : "Real is not configured: set REAL_PINGONE_ENV_ID, REAL_PINGONE_WORKER_ID and REAL_PINGONE_WORKER_SECRET (owner-run). Mock keeps working." }}
-          vertical={{ value: vertical, onChange: setVertical, options: story ? story.verticals : ["retail"] }}
+          vertical={{ value: vertical, onChange: setVertical, options: story ? story.verticals : ["airlines"] }}
           theme={{ value: theme, onChange: setTheme }}
           fontSize={{ value: fontStep, onChange: setFontStep }}
           present={{ active: presenter, onToggle: () => setPresenter((v) => !v) }}

@@ -11,6 +11,8 @@ The user sets what their AI agent is allowed to do; a mock tool boundary enforce
 
 Mock only. Every host ends in `.example`, and the app makes no outbound network request (a netguard blocks them and tests prove it). It needs no tenant and no credentials. Decision reasons are shown raw, so a visitor sees exactly which preference decided.
 
+**Business story.** The default vertical is `airlines`: AirGuard Airlines (fictional; host `mcp.airguard.example`, agent `passenger-chat-agent`). The older `retail`, `health` and `finance` packs stay selectable from the vertical picker, by `?vertical=` on `/api/scenarios`, or by a `customer.config.json` cast; an unknown vertical id falls back to the airline default. The tool names (`get_my_accounts`, `create_transfer`, ...) mirror the AI-DEMO2 scope topology and are not renamed.
+
 **Status: built.** Tabs: Preference gate (scenario walkthrough, live preference editor, mock Protect panel, tool-call panel, HITL approval panel), Diagram (ReactFlow from `/api/diagram`: movable boxes, Simulate, speed, Reset), Talk track. Presenter mode (`P`, `Esc` leaves). The page opens on a MOCK or REAL modal that says what is simulated (once per mode per browser session).
 
 ## Run

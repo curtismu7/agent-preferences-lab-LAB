@@ -6,7 +6,7 @@ import { labelOffsets } from "./components/PatternDiagram";
 import { setJsonView } from "./components/JsonPane";
 
 const STORY = {
-  title: "t", intro: "intro text", banner: "SIMULATED: mock preferences", tokenLabel: "MOCK preferences and a MOCK Protect signal", hosted: false, verticals: ["retail", "health"],
+  title: "t", intro: "intro text", banner: "SIMULATED: mock preferences", tokenLabel: "MOCK preferences and a MOCK Protect signal", hosted: false, verticals: ["airlines", "retail", "health"],
   rule: { name: "User agent preferences (mock)", appliesTo: "Tool boundary", note: "n", defaults: { allowedActions: ["read", "write"], maxAmount: null, detectAgent: true, unknownAgentPolicy: "hitl" } },
   tools: [
     { name: "get_my_accounts", tier: "read", sampleAmount: null, lesson: "l" },
@@ -24,7 +24,7 @@ const STORY = {
     { id: "say-first", title: "Say first", say: "Everything is simulated." },
     { id: "preferences", title: "The preference", say: "The user sets what their agent may do." },
   ],
-  cast: { castHost: "northwind", castBrand: "Northwind Retail" },
+  cast: { castHost: "airguard", castBrand: "AirGuard Airlines" },
 };
 const DIAGRAM = {
   title: "Agent preferences", intro: "diagram intro",
@@ -176,7 +176,7 @@ describe("diagram tab", () => {
     await ready();
     await userEvent.click(screen.getByRole("link", { name: "Diagram" }));
     expect(await screen.findByText("Tool boundary gate")).toBeInTheDocument();
-    expect(calls.some((c) => c.url.startsWith("/api/diagram?vertical=retail"))).toBe(true);
+    expect(calls.some((c) => c.url.startsWith("/api/diagram?vertical=airlines"))).toBe(true);
     expect(screen.getByLabelText(/Step time/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /simulate/i }));
     expect(await screen.findByTestId("pattern-now")).toHaveTextContent("Step 1: tools/call");

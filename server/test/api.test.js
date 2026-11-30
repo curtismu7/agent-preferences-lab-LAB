@@ -91,14 +91,46 @@ test('GET /api/scenarios returns the filled story; customer.config.json is read 
     assert.match(j.tokenLabel, /MOCK/);
     assert.ok(j.facts.some((f) => f.id === 'per-call-open' && f.status === 'inferred'));
     assert.ok(j.tools.length >= 5, 'the tool list ships with the story');
+    assert.match(j.rule.appliesTo, /airguard/, 'a fresh run shows the airline default');
+    assert.match(j.title, /AirGuard Airlines/);
+    assert.deepEqual(j.verticals, ['airlines', 'retail', 'health', 'finance']);
+    j = await (await fetch(`${url}/api/scenarios?vertical=airlines`)).json();
+    assert.match(j.title, /AirGuard Airlines/);
+    j = await (await fetch(`${url}/api/scenarios?vertical=retail`)).json();
+    assert.match(j.rule.appliesTo, /northwind/);
+    assert.match(j.title, /Northwind Retail/);
+    j = await (await fetch(`${url}/api/scenarios?vertical=health`)).json();
+    assert.match(j.rule.appliesTo, /contoso/);
+    assert.match(j.title, /Contoso Health/);
     j = await (await fetch(`${url}/api/scenarios?vertical=finance`)).json();
     assert.match(j.rule.appliesTo, /fabrikam/);
+    assert.match(j.title, /Fabrikam Bank/);
     j = await (await fetch(`${url}/api/scenarios?vertical=__proto__`)).json();
-    assert.match(j.rule.appliesTo, /northwind/, 'unknown vertical keeps the default');
+    assert.match(j.rule.appliesTo, /airguard/, 'unknown vertical falls back to the airline default');
     fs.writeFileSync(file, JSON.stringify({ cast: { host: 'customhost' } }));
     j = await (await fetch(`${url}/api/scenarios`)).json();
     assert.match(j.rule.appliesTo, /customhost/);
   }, { configFile: file });
+});
+
+test('retired-names sweep over a rendered default run: catalog, diagram, Protect and tool-call answers, traces and runs', async () => {
+  await withServer(async (url) => {
+    const post = (p, body) => fetch(`${url}${p}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: url, 'x-workspace': 'sweep' }, body: JSON.stringify(body) });
+    const rendered = [
+      await (await fetch(`${url}/api/scenarios`)).json(),
+      await (await fetch(`${url}/api/diagram`)).json(),
+      await (await post('/api/protect/evaluate', { ruleId: 674 })).json(),
+      await (await post('/api/mcp/tool', { tool: 'get_my_accounts', scenario: 'sweep' })).json(),
+      await (await post('/api/mcp/tool', { tool: 'create_transfer', params: { amount: 750 } })).json(),
+      await (await fetch(`${url}/api/runs`, { headers: { 'x-workspace': 'sweep' } })).json(),
+    ];
+    const text = JSON.stringify(rendered);
+    assert.ok(rendered[3].hops.length > 0, 'the tool call answers with its trace hops');
+    assert.match(JSON.stringify(rendered[3].hops), /mcp\.airguard\.example/, 'the trace hops name the airline host');
+    assert.doesNotMatch(text, /Fabrikam|Northwind|Contoso|Harbor|Vellum|Skyline|Meridian|Tessera|SkyHigh|AeroGuard Air|Larkspur|Aurelia|Mock Air/i);
+    assert.doesNotMatch(text, /orders-agent|claims-agent|payments-agent/);
+    assert.ok(!/\{\{/.test(text), 'no unfilled token');
+  });
 });
 
 test('POST /api/preferences normalizes the visitor\'s preferences and they drive the gate', async () => {

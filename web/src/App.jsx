@@ -4,6 +4,7 @@ import DiagramTab from "./components/DiagramTab";
 import TalkTrack from "./components/TalkTrack";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu";
 import VerifyMark from "./components/VerifyMark.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 import { getJson, resetWorkspace, setMode } from "./api";
 
 export const TABS = [
@@ -11,12 +12,15 @@ export const TABS = [
   { id: "diagram", label: "Diagram" },
   { id: "talk", label: "Talk track" },
 ];
-// The banner is never blank and never claims "not hosted" before it knows: until /api/info or /api/scenarios answers (or if both fail)
-// it says both, honestly.
+// The Real-or-mock modal's lines (it replaced the simulation banner and keeps its local and hosted states). Until /api/info answers (and if it fails) the mode is
+// not known, so the modal shows nothing (mode={null}). Real changes only the mode: the preferences, the Protect signal and the tool boundary stay mock
+// (the server answers simulated: true in both modes, and nothing in the server reads the REAL_PINGONE_* settings beyond reporting that Real is available).
 const TAIL = "Nothing here calls a real gateway, identity provider or tenant.";
-export const BANNER_UNKNOWN = `SIMULATED / HOSTED SIMULATION: mock preferences, a mock Protect signal and a mock tool boundary. ${TAIL}`;
-const BANNER_LOCAL = `SIMULATED: mock preferences, a mock Protect signal and a mock tool boundary. ${TAIL}`;
-const BANNER_HOSTED = `HOSTED SIMULATION: mock preferences, a mock Protect signal and a mock tool boundary. ${TAIL}`;
+export const MODE_LINES = {
+  mock: `Everything on this page is simulated: mock preferences, a mock Protect signal and a mock tool boundary. ${TAIL}`,
+  hosted: `Hosted and simulated: mock preferences, a mock Protect signal and a mock tool boundary. ${TAIL}`,
+  real: `Real mode is set, but the preferences, the Protect signal and the tool boundary on this page are still mock. ${TAIL}`,
+};
 const THEMES = ["auto", "light", "dark"];
 
 const hashParts = () => {
@@ -76,8 +80,8 @@ export default function App() {
     setResetMsg(ok ? "Reset: your workspace's preferences, detection flag, challenges and runs are back to defaults." : "Reset failed on the server; the view was reset.");
   }, []);
 
-  const hosted = story ? !!story.hosted : info ? !!info.hosted : null;
-  const banner = story ? story.banner : hosted === true ? BANNER_HOSTED : hosted === false ? BANNER_LOCAL : BANNER_UNKNOWN;
+  const hosted = story ? !!story.hosted : !!(info && info.hosted);
+  const mock = hosted ? MODE_LINES.hosted : MODE_LINES.mock;
   return (
     <div className={`app${presenter ? " app--presenter" : ""}`}>
       <header className="shell-bar">
@@ -114,7 +118,6 @@ export default function App() {
         </TopMenu>
       </header>
       <main className="page">
-        <p className="banner" role="status" data-testid="banner">{banner}</p>
         {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
         <p className="sr-only" role="status" aria-live="polite">{resetMsg}</p>
         {!presenter && story && <p className="intro">{story.intro}</p>}
@@ -133,6 +136,7 @@ export default function App() {
           )}
         </div>
       </main>
+      <ModeModal mode={info ? (info.mode === "real" ? "real" : "mock") : null} lines={{ mock, real: MODE_LINES.real }} storageKey="aplab-mode" />
     </div>
   );
 }

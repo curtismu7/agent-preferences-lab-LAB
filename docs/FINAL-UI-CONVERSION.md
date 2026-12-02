@@ -6,7 +6,7 @@ Classification: agent run none · business story yes · Story no · take/e2e non
 State at the end: NOT COMPLETE: owner visual approval and merge remain outstanding
 
 - [x] 2 Palette and shared packages: canonical `standalone-ui.css`, `th-bridge`, TopMenu, ModeModal and diagram controls are byte-equal to the canonical sources; pins regenerated and tests pass; no DIVERGED files and no #865/#868 deltas.
-- [x] 3 Header: shared TopMenu supplies the one View menu, mode selector, presentation, help, Reset, version and phone sheet; desktop and phone nav use the new test ids.
+- [x] 3 Header: shared TopMenu supplies the one View menu, mode selector, presentation, help, Reset, version and phone sheet; desktop and phone nav use the new test ids. The app adapter keeps one centered row; all nav links fit at 1280/1600, the shared Menu preserves all tabs and About at compact widths, and the full product name wraps unclipped with 44x44 mode/menu targets on phone.
 - [x] 4 Mode modal with honest lines: the original `/api/mode` engine is retained. The selected Real label explicitly says preferences, Protect and the tool boundary remain simulated and that no tenant is called. No Real operation was enabled or tested.
 - [x] 5 Agent run per the guide and the standard's rules: N/A — this lab has no AgentRunTab or agent-run package. The existing Diagram tab adopts the independently pinned shared `useRunStepper` and `StepperBar`; Sequence/Flow and Motion are not added.
 - [x] 6 Story: N/A — no `web/src/story/` or `/api/story`; the existing business talk track remains.
@@ -15,8 +15,8 @@ State at the end: NOT COMPLETE: owner visual approval and merge remain outstandi
 - [x] 9 Take and e2e updated, rehearsal ok on my own Mock server: N/A — no video take or e2e. Scratch production Playwright verification was used instead; no recording was made.
 - [x] 10 README, CLAUDE.md, content-pack, shelf entry match: generated `content-pack.json` validates and generated `docs/talk-track.md` is unchanged; no mode or behavior claim changed in the other files.
 - [x] 11 Tests, css, pins, ui-patterns and ui-standard results pasted below.
-- [x] Browser: 1600/1280/900/768/375, light and dark, long HITL text, keyboard/focus and reduced motion; 36 state captures and four required canonical-walk screenshots generated and inspected.
-- [ ] Independent review: PENDING; exact implementation patch saved at `$TMPDIR/opencode/final-ui-five/preferences-review.diff`.
+- [x] Browser: 1600/1280/900/768/375, light and dark, long HITL text, keyboard/focus and reduced motion; 37 state captures and four required canonical-walk screenshots generated and inspected.
+- [x] Review findings resolved on the uncommitted correction diff: stale diagram-kit/JsonPane vendoring and pins corrected; text size persists; Reset/mode errors are visible; Real is explicitly simulated; selection is neutral; diagram Reset restores positions; finite desktop navigation fits and phone brand content is not clipped. A fresh independent review of the exact committed head is required before publication.
 
 ## Verified behavior
 
@@ -27,16 +27,17 @@ State at the end: NOT COMPLETE: owner visual approval and merge remain outstandi
 
 ## Commands and results (local fallback; Air hostname unreachable)
 
-- `npm test`: 62 server + 113 web (11 files) + 19 script tests passed.
+- `npm test`: 62 server + 116 web passed with one intentional Agent-run-only todo (11 files) + 19 script tests passed. The canonical `diagramKit.test.js` remains byte-identical: a test-only Vite adapter marks its one irrelevant Topology case `todo`, and a reporter fails unless all 24 applicable canonical cases pass and exactly that one case is skipped. No Agent-run stub runs in the built app.
 - `npm run build`: Vite 217 modules, production `web/dist` built.
 - `npm run doctor`: all checks PASS, including scenarios, verticals, diagrams, netguard and Mock-only tenant protection.
 - `npm run content-pack`: valid; `npm run talk-track`: generated file unchanged.
 - Canonical `cmp` loop: all shared sources and every diagram-control file equal; `check-pins.sh`: diagram-kit, TopMenu and ModeModal OK; `check-ui-standard.sh`: canonical and pin OK.
 - `check-css.sh`: exit 0; historical token-definition and id-selector notes only. `check-ui-patterns.mjs`: all four enforced pages PASS; only existing advisory JsonPane T5/S1 observations.
 - `check-top-menu.sh` with a scratch HOME mapping only this lab: TopMenu.jsx and top-menu.css OK. The fleet-wide default command cannot serve as a per-lab result because it reports unrelated checkouts.
-- `demo-kit-base/scripts/conformance.mjs . --new`: 27 PASS, 0 failed, 0 advisory warnings. Attribution check: 0 tracked files and 0 credited commits; `git diff --check`: clean.
-- `ui-walk.mjs`: 1600x950 and 375x812, both themes, phone reduced motion: four runs clean, each with zero findings and zero serious/critical axe findings.
-- Production Mock Playwright: ten width/theme cells, no horizontal overflow; 40 assertions; nine scoped axe scans (gate, long HITL, diagram, talk, mode dialog/header and reduced-motion page) with zero violations. Expected HTTP 428/403 console resource messages occurred during the intentional denial/HITL workflow; no page exception occurred.
+- `demo-kit-base/scripts/conformance.mjs . --new`: 28 PASS, 0 failed, 0 advisory warnings. Attribution check: 0 tracked files and 0 credited commits; `git diff --check`: clean.
+- Canonical `ui-walk.mjs`, copied byte-identically into the scratch harness only to resolve its existing scratch dependencies: 1600x950 and 375x812, both themes, phone reduced motion; four clean runs, zero findings and zero serious/critical axe findings. No canonical files or dependencies were changed.
+- Production Mock Playwright: ten width/theme cells, no horizontal overflow; 68 assertions; nine scoped axe scans (gate, long HITL, diagram, talk, mode dialog/header and reduced-motion page) with zero violations. Covers 1280/900/768/375 shell behavior, complete unclipped phone product name, long HITL, keyboard, text-size persistence, visible operation errors, all four verticals, diagram drag/Reset, workspaces and receipt reuse. Expected HTTP 428/403 console resource messages occurred during the intentional denial/HITL workflow; no page exception occurred.
+- Failing-first evidence: persistence and visible-notice regressions failed before their fixes; Reset-position coverage was added against the corrected shared stepper; the readable-notice geometry check failed before its shared Notice-body correction; the phone-complete-name assertion failed against the pre-fix clipping.
 - `/api/info` on the owned isolated server: `mode/source: mock`, `simulated: true`, `realAvailable: false`.
 - Impeccable after-scan: six findings, all canonical or historical decoration warnings; the broad header-edge detector warning is intentional app-owned shell layout. No new detector family was introduced.
 

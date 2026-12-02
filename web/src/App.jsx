@@ -54,7 +54,9 @@ export default function App() {
   const [resetSignal, setResetSignal] = useState(0);
   const [resetMsg, setResetMsg] = useState("");
   const [theme, setTheme] = useTheme();
-  const [fontStep, setFontStep] = useState("M");
+  const [fontStep, setFontStep] = useState(() => {
+    try { const saved = window.localStorage.getItem("aplab.font"); return ["S", "M", "L"].includes(saved) ? saved : "M"; } catch { return "M"; }
+  });
 
   useEffect(() => { getJson("/api/info").then(setInfo, () => setInfo(null)); }, []);
   useEffect(() => { getJson(`/api/scenarios?vertical=${encodeURIComponent(vertical)}`).then((j) => { setStory(j); setError(null); }, (e) => setError(e.message)); }, [vertical]);
@@ -76,7 +78,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", on);
   }, []);
 
-  useEffect(() => { applyFontSize(fontStep); }, [fontStep]);
+  useEffect(() => {
+    applyFontSize(fontStep);
+    try { window.localStorage.setItem("aplab.font", fontStep); } catch { /* storage blocked */ }
+  }, [fontStep]);
 
   const closeMenuOnTab = (event) => {
     const link = event.target.closest(".sheet__nav a");
@@ -102,7 +107,7 @@ export default function App() {
             <h1>Agent Preferences Lab</h1>
             <span className="shell-brand__tag">Preferences, detection &amp; the tool boundary</span>
           </span>
-          <span className={`mode-chip${info?.mode === "real" ? " shell-badge--real" : ""}`} data-mode={info?.mode === "real" ? "real" : "mock"} data-testid="mode">
+          <span className="mode-chip" data-mode={info?.mode === "real" ? "real" : "mock"} data-testid="mode">
             {info?.mode === "real" ? "Real (simulated)" : "Mock"}
           </span>
         </div>
@@ -145,7 +150,7 @@ export default function App() {
       </header>
       <main className="page">
         {error && <p className="app-error" role="alert">Could not load the lab ({error}). Is the server running?</p>}
-        <p className="sr-only" role="status" aria-live="polite">{resetMsg}</p>
+        {resetMsg ? <div className="notice" data-tone={resetMsg.startsWith("Reset: ") ? "info" : "error"} role="status" aria-live="polite"><p className="notice__body">{resetMsg}</p></div> : null}
         {!presenter && story && <p className="intro">{story.intro}</p>}
         <div id={`panel-${tab}`}>
           {error ? null : !story ? <p className="muted">Loading...</p> : (

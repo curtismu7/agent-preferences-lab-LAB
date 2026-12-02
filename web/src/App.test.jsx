@@ -49,6 +49,7 @@ function mockFetch() {
     const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
     if (url.startsWith("/api/scenarios")) return override.scenarios ? override.scenarios() : json(STORY);
     if (url === "/api/info") return override.info ? override.info() : json({ mode: "mock", simulated: true, hosted: false });
+    if (url === "/api/mode") return override.mode ? override.mode() : json({ source: "mock" });
     if (url.startsWith("/api/diagram")) return json(DIAGRAM);
     if (url === "/api/preferences" && (!opts.method || opts.method === "GET")) {
       return json({ preferences: override.prefs || DEFAULT_PREFS, detectedAgent: override.detected || false, detectedRule: null, tools: STORY.tools, workspace: "t" });
@@ -115,10 +116,41 @@ describe("shell", () => {
     const ev = calls.find((c) => c.url === "/api/mcp/tool");
     expect(ev.opts.headers["x-workspace"]).toMatch(/^[a-z0-9-]{1,40}$/);
   });
-  it("Reset calls /api/reset", async () => {
+  it("Reset calls /api/reset and a failed reset is visibly announced", async () => {
     await ready();
-    await userEvent.click(screen.getByTestId("reset"));
-    await waitFor(() => expect(calls.some((c) => c.url === "/api/reset" && c.opts.method === "POST")).toBe(true));
+    await userEvent.click(screen.getByTestId("menu-button"));
+    globalThis.fetch.mockImplementationOnce(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+    await userEvent.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name: "Reset" }));
+    const notice = await waitFor(() => {
+      const el = screen.getAllByRole("status").find((candidate) => candidate.classList.contains("notice"));
+      if (!el) throw new Error("Visible operation notice not shown");
+      return el;
+    });
+    expect(notice).toHaveClass("notice");
+    expect(notice).toHaveTextContent("Reset failed on the server");
+  });
+  it("keeps the current mode and exposes a failed switch to sighted users", async () => {
+    override.info = async () => ({ ok: true, status: 200, json: async () => ({ mode: "mock", simulated: true, hosted: false, realAvailable: true }) });
+    await ready();
+    override.mode = async () => ({ ok: false, status: 409, json: async () => ({ detail: "Real is not configured" }) });
+    await userEvent.click(screen.getByTestId("mode-real"));
+    const notice = await waitFor(() => {
+      const el = screen.getAllByRole("status").find((candidate) => candidate.classList.contains("notice"));
+      if (!el) throw new Error("Visible operation notice not shown");
+      return el;
+    });
+    expect(notice).toHaveClass("notice");
+    expect(notice).toHaveTextContent("Real is not configured");
+    expect(screen.getByTestId("mode")).toHaveTextContent("Mock");
+  });
+  it("persists the chosen text size across a reload", async () => {
+    localStorage.setItem("aplab.font", "L");
+    await ready();
+    expect(document.documentElement.style.getPropertyValue("--fs")).toBe("18px");
+    await userEvent.click(screen.getByTestId("view-menu"));
+    await userEvent.click(screen.getByRole("button", { name: "Smaller text" }));
+    expect(localStorage.getItem("aplab.font")).toBe("M");
+    expect(document.documentElement.style.getPropertyValue("--fs")).toBe("16px");
   });
   it("uses the shared menu sheet without duplicating the desktop navigation or vertical control", async () => {
     await ready();
@@ -156,6 +188,7 @@ describe("preference gate tab", () => {
   it("permits the allowed-read scenario and shows the tool, hops and facts", async () => {
     await ready();
     expect(screen.getByTestId("verdict")).toHaveAttribute("data-verdict", "allow");
+    expect(screen.getByTestId("verdict")).toHaveTextContent("PERMIT");
     expect(screen.getByTestId("scenario-prefs")).toBeInTheDocument();
     expect(screen.getByTestId("hops")).toHaveTextContent(/traceparent: 00-a{32}-1{16}-01/);
     expect(screen.getByTestId("facts")).toHaveTextContent("inferred");
@@ -306,6 +339,8 @@ describe("the mode modal: every state the old banner had, and no banner left", (
     release({ ok: true, status: 200, json: async () => ({ mode: "real", simulated: true, hosted: false, realAvailable: true }) });
     await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "real"));
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^REAL.*still mock.*Nothing here calls a real gateway/);
+    expect(screen.getByTestId("mode")).toHaveTextContent("Real (simulated)");
+    expect(screen.getByTestId("mode")).toHaveAttribute("data-mode", "real");
   });
 });
 

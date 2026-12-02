@@ -64,7 +64,10 @@ describe("a box expands in place", () => {
     expect(open()).toEqual(["pat-node-rule"]);
     fireEvent.click(screen.getByTestId("dk-passport-close")); expect(open()).toEqual([]);
     fireEvent.click(node("agent")); expect(open()).toEqual(["pat-node-agent"]);
+    fireEvent.drag(node("agent"), { clientX: 73, clientY: 41 });
+    fireEvent.dragEnd(node("agent"), { clientX: 73, clientY: 41 });
     fireEvent.click(screen.getByTestId("step-reset")); expect(open()).toEqual([]);
+    expect(screen.getByText(/Moved:/)).toHaveTextContent("Moved: 0 box(es).");
   });
   it("the expanded box is raised above its neighbours", () => {
     window.history.replaceState(null, "", "/?box=gate"); // opened from a link, so React Flow has not raised it by selecting it

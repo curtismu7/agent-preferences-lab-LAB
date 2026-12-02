@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import App from "../App.jsx";
 
 // The header shows this lab's own Verified / In progress mark, read from the same /api/shelf call a Shelf link makes (through the lab-proxy that call
@@ -12,7 +12,10 @@ function withShelf(payload) {
     return { ok: false, status: 404, json: async () => ({}) };
   });
 }
-const loaded = async () => { await screen.findByRole("navigation", { name: "Lab sections" }); return within(await screen.findByTestId("top-menu")); };
+const loaded = async () => {
+  await waitFor(() => expect(document.querySelector(".shell-bar__nav")).not.toBeNull());
+  return within(await screen.findByTestId("top-menu"));
+};
 
 beforeEach(() => { window.location.hash = ""; });
 afterEach(() => { vi.restoreAllMocks(); });

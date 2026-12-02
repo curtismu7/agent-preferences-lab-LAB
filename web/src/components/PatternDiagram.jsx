@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import DiagramStepBar from "./DiagramStepBar";
-import { useDiagramStepper } from "../hooks/useDiagramStepper";
+import StepperBar from "../diagram-kit/controls/StepperBar.jsx";
+import { useRunStepper } from "../diagram-kit/controls/useRunStepper.js";
+import "../diagram-kit/controls/diagram-controls.css";
 import { REFIT_EVENT, useFitOnResize } from "../hooks/useFitOnResize";
 import "./PatternDiagram.css";
 import { ArrowNoLabel, EdgeLabels, FitOpen, Passport, PassportActions } from "../diagram-kit/DiagramKit.jsx";
@@ -98,26 +99,29 @@ function Canvas({ pattern, graph, positions, onMove, stepper, open, setOpen }) {
 export default function PatternDiagram({ pattern, resetSignal = 0 }) {
   const initial = useMemo(() => Object.fromEntries(pattern.nodes.map((n) => [n.id, { x: n.x, y: n.y }])), [pattern]);
   const [positions, setPositions] = useState(initial);
-  const stepper = useDiagramStepper(pattern.steps.length);
+  // Stable hop objects: the literal stepper hook otherwise treats every render as a new run and loops forever.
+  const [hops] = useState(() => pattern.steps.map((step, i) => ({ ...step, n: i + 1 })));
   // The pattern as a graph (boxes and arrows) for the box details; a box's kind is its group.
   const graph = useMemo(() => ({ nodes: pattern.nodes.map((n) => ({ id: n.id, label: n.label, group: n.kind })), edges: pattern.steps.map((st, i) => ({ id: `e${i}`, source: st.from, target: st.to, label: `${i + 1}. ${st.label}`, hop: st.hop ?? null })) }), [pattern]);
   const [open, setOpen] = useState(() => { const box = new URLSearchParams(window.location.search).get("box"); return box && pattern.nodes.some((n) => n.id === box) ? box : null; }); // a shared link's box
   const onMove = useCallback((id, p) => setPositions((cur) => ({ ...cur, [id]: { x: p.x, y: p.y } })), []);
-  const step = stepper.step >= 0 ? pattern.steps[stepper.step] : null;
-  // Reset restores box positions as well as the walkthrough and the view. The page-level Reset raises resetSignal.
-  const reset = useCallback(() => { stepper.stop(); setPositions(initial); setOpen(null); setTimeout(() => window.dispatchEvent(new Event(REFIT_EVENT)), 0); }, [stepper.stop, initial]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Page-level Reset raises resetSignal. The shared bar's Reset invokes this same
+  // restoration once; the walk itself is cleared by useRunStepper.reset.
+  const reset = useCallback(() => { setPositions(initial); setOpen(null); setTimeout(() => window.dispatchEvent(new Event(REFIT_EVENT)), 0); }, [initial]);
+  const stepper = useRunStepper(hops, null, reset);
+  const step = stepper.selected === null ? null : pattern.steps[stepper.selected - 1];
   const seen = useRef(resetSignal);
-  useEffect(() => { if (seen.current !== resetSignal) { seen.current = resetSignal; reset(); } }, [resetSignal, reset]);
+  useEffect(() => { if (seen.current !== resetSignal) { seen.current = resetSignal; stepper.reset(); } }, [resetSignal, stepper.reset]);
   return (
     <section className="pat" aria-label={pattern.title}>
       <h2 className="pat__title">{pattern.title}</h2>
       <p className="intro">{pattern.intro}</p>
-      <DiagramStepBar stepper={stepper} caption={step ? step.label : ""} testId="pattern-step-bar" />
-      <button type="button" className="pat-reset" onClick={reset} data-testid="pattern-reset">Reset positions and walkthrough</button>
+      <div data-testid="pattern-step-bar"><StepperBar stepper={stepper} live onReset={reset} /></div>
       {step && (
-        <article className="track__now" data-testid="pattern-now">
-          <h3>Step {stepper.step + 1}: {step.label}</h3>
-          <p>{step.say}</p>
+        <article className="notice track__now" data-tone="info" data-testid="pattern-now">
+          <svg className="notice__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10h.01" /></svg>
+          <strong className="notice__title">Step {stepper.step + 1}: {step.label}</strong>
+          <div className="notice__body">{step.say}</div>
         </article>
       )}
       <ReactFlowProvider>

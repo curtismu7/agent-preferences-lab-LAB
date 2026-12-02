@@ -3,7 +3,17 @@ import Json from "./Json";
 import { runTool, getPreferences, setPreferences, evaluateProtect, respondChallenge, listChallenges } from "../api";
 import { visible } from "../safeText";
 
-const STATUS_CLASS = { measured: "tag tag--ok", inferred: "tag", UNVERIFIED: "tag tag--warn" };
+const STATUS_TONE = { measured: "ok", inferred: "neutral", UNVERIFIED: "wait" };
+const STATUS_CLASS = { measured: "chip", inferred: "chip", UNVERIFIED: "chip" };
+
+function VerdictMark({ decision }) {
+  return (
+    <svg className="verdict__mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      {decision === "allow" ? <path d="m8 12 3 3 6-7" /> : decision === "deny" ? <path d="m9 9 6 6m0-6-6 6" /> : <path d="M12 7v6m0 4h.01" />}
+    </svg>
+  );
+}
 
 export function Hops({ hops, traceId }) {
   return (
@@ -27,12 +37,15 @@ export function Verdict({ run }) {
   const cls = run.decision === "permit" ? "allow" : run.decision === "deny" ? "deny" : "hitl";
   const word = run.decision === "permit" ? "PERMIT" : run.decision === "deny" ? "DENY" : "HITL — human approval";
   return (
-    <div className={`verdict verdict--${cls}`} data-testid="verdict" role="status">
+    <div className={`verdict verdict--${cls}`} data-verdict={cls === "hitl" ? "wait" : cls} data-testid="verdict" role="status">
+      <VerdictMark decision={cls} />
       <strong className="verdict__word">{word}</strong>
-      <span> HTTP {run.status}</span>
-      {run.reason && <p className="reason" data-reason={run.code}>{visible(run.reason)}</p>}
-      {run.taskId && <p>Challenge <code>{visible(run.taskId)}</code> created — approve or deny in the Approval panel.</p>}
-      {run.viaHitl && <p>Passed on an approved challenge: <code>{visible(run.viaHitl)}</code> (single use).</p>}
+      <div className="verdict__why">
+        <p>HTTP {run.status}</p>
+        {run.reason && <p className="reason" data-reason={run.code}>{visible(run.reason)}</p>}
+        {run.taskId && <p>Challenge <code>{visible(run.taskId)}</code> created — approve or deny in the Approval panel.</p>}
+        {run.viaHitl && <p>Passed on an approved challenge: <code>{visible(run.viaHitl)}</code> (single use).</p>}
+      </div>
     </div>
   );
 }
@@ -55,7 +68,7 @@ function PreferenceEditor({ current, onSaved }) {
     if (res.ok) onSaved(res.body.preferences);
   };
   return (
-    <section className="panel" aria-labelledby="pref-h" data-testid="pref-editor">
+    <section className="card" aria-labelledby="pref-h" data-testid="pref-editor">
       <h2 id="pref-h"><span className="step-num" aria-hidden="true">2</span>Your agent preferences</h2>
       <p className="muted">What your AI agent may do. These drive the gate on every agent tool call — this is the mock of the agentPreferences user attribute.</p>
       <fieldset>
@@ -93,11 +106,11 @@ function ProtectPanel({ detected, detectedRule, onEvaluated }) {
     if (res) { setResult(res.body); onEvaluated(res); }
   };
   return (
-    <section className="panel" aria-labelledby="protect-h" data-testid="protect-panel">
+    <section className="card" aria-labelledby="protect-h" data-testid="protect-panel">
       <h2 id="protect-h"><span className="step-num" aria-hidden="true">3</span>Session start: mock Protect evaluation</h2>
       <p className="muted">Once per session the browser sends Signals; bot detection names the agent type (rules 660-674). The result flags the session for every later agent call. MOCK — no Signals SDK, no Protect tenant.</p>
-      {detected && <p className="tag tag--warn" data-testid="detection-flag">Session flagged: {visible(detectedRule?.detectedRuleName || "an AI agent was detected")}</p>}
-      {!detected && <p className="tag tag--ok">Session clear: no agent detected</p>}
+      {detected && <p className="chip" data-tone="wait" data-testid="detection-flag">Session flagged: {visible(detectedRule?.detectedRuleName || "an AI agent was detected")}</p>}
+      {!detected && <p className="chip" data-tone="ok">Session clear: no agent detected</p>}
       <label htmlFor="protect-rule">Bot detection rule that fired</label>
       <select id="protect-rule" value={pick ?? ""} onChange={(e) => setPick(e.target.value === "" ? null : Number(e.target.value))}>
         {rules.map((r) => <option key={String(r.id)} value={r.id ?? ""}>{r.label}</option>)}
@@ -122,7 +135,7 @@ function ToolCall({ tools, onResult }) {
     else setFail(`Could not call the gate (${res.body.error || res.status}).`);
   };
   return (
-    <section className="panel" aria-labelledby="call-h" data-testid="tool-call">
+    <section className="card" aria-labelledby="call-h" data-testid="tool-call">
       <h2 id="call-h"><span className="step-num" aria-hidden="true">4</span>Call the tool boundary</h2>
       <p className="muted">One agent-originated tool call: the gate measures it against your preferences and the session detection flag.</p>
       <label htmlFor="call-tool">Tool</label>
@@ -152,18 +165,23 @@ function ApprovalPanel({ onChanged, refreshSignal }) {
     onChanged();
   };
   return (
-    <section className="panel" aria-labelledby="hitl-h" data-testid="approval-panel">
+    <section className="card" aria-labelledby="hitl-h" data-testid="approval-panel">
       <h2 id="hitl-h"><span className="step-num" aria-hidden="true">6</span>Human approval (HITL)</h2>
       <p className="muted">Blocked-but-approvable calls land here as challenges. Approval is a single-use receipt: the retried call passes once.</p>
       {challenges.pending.length === 0 && <p className="muted" data-testid="no-pending">No pending challenges.</p>}
       <ul className="challenges" data-testid="challenge-list">
         {challenges.pending.map((c) => (
           <li key={c.taskId}>
-            <code>{c.taskId}</code> — {c.tool}: <span className="reason">{c.reason}</span>
-            <span className="row-btns">
-              <button type="button" onClick={() => respond(c.taskId, "approved")}>Approve</button>
-              <button type="button" onClick={() => respond(c.taskId, "denied")}>Deny</button>
-            </span>
+            <article className="beat" aria-labelledby={`challenge-${c.taskId}`}>
+              <div className="beat__head">
+                <strong id={`challenge-${c.taskId}`}><code>{c.taskId}</code> — {c.tool}</strong>
+              </div>
+              <p className="reason">{visible(c.reason)}</p>
+              <div className="beat__actions" role="group" aria-label={`Approval actions for ${c.taskId}`}>
+                <button type="button" data-tone="allow" onClick={() => respond(c.taskId, "approved")}>Approve</button>
+                <button type="button" data-tone="deny" onClick={() => respond(c.taskId, "denied")}>Deny</button>
+              </div>
+            </article>
           </li>
         ))}
       </ul>
@@ -218,9 +236,9 @@ export default function PreferencesGate({ story, resetSignal, requestedId, onSel
 
   return (
     <div className="gate">
-      <section className="panel" aria-labelledby="sc-h">
+      <section className="card" aria-labelledby="sc-h">
         <h2 id="sc-h"><span className="step-num" aria-hidden="true">1</span>Scenarios</h2>
-        <div className="seg" role="group" aria-label="Scenario">
+        <div className="scenario-choices" role="group" aria-label="Scenario">
           {story.scenarios.map((s) => <button key={s.id} type="button" aria-pressed={s.id === id} onClick={() => { setId(s.id); if (onSelect) onSelect(s.id); }}>{s.title}</button>)}
         </div>
         <p className="lesson" data-testid="lesson">{scenario.lesson}</p>
@@ -228,20 +246,20 @@ export default function PreferencesGate({ story, resetSignal, requestedId, onSel
       {prefs && <PreferenceEditor current={prefs} onSaved={(p) => setPrefsState(p)} />}
       <ProtectPanel detected={detected.detectedAgent} detectedRule={detected.detectedRule} onEvaluated={(res) => setDetected({ detectedAgent: res.body.detectedAgent, detectedRule: res.body.botDetection })} />
       <ToolCall tools={story.tools} onResult={(r) => { setRun(r); onRun?.(r); }} />
-      <section className="panel" aria-labelledby="res-h">
+      <section className="card" aria-labelledby="res-h">
         <h2 id="res-h"><span className="step-num" aria-hidden="true">5</span>Gate result</h2>
         {fail && <p className="field-error" role="alert">{fail}</p>}
         <Verdict run={run} />
         {run && <Hops hops={run.hops} traceId={run.traceId} />}
       </section>
       <ApprovalPanel onChanged={() => {}} refreshSignal={run} />
-      <section className="panel" aria-labelledby="prefs-h">
+      <section className="card" aria-labelledby="prefs-h">
         <h2 id="prefs-h"><span className="step-num" aria-hidden="true">7</span>Scenario preferences (decoded)</h2>
-        <p className="tag tag--warn">{story.tokenLabel}</p>
+        <p className="chip" data-tone="wait">{story.tokenLabel}</p>
         <Json value={{ preferences: scenario.preferences, tool: scenario.tool, detectedAgent: scenario.detectedAgent }} label="Scenario input" testId="scenario-prefs" hot={["allowedActions", "unknownAgentPolicy", "tool"]} />
         <h3>What we know, and how well</h3>
         <ul className="facts" data-testid="facts">
-          {story.facts.map((f) => <li key={f.id}><span className={STATUS_CLASS[f.status] || "tag"}>{f.status}</span> {visible(f.text)} <span className="muted">({visible(f.source)})</span></li>)}
+          {story.facts.map((f) => <li key={f.id}><span className={STATUS_CLASS[f.status] || "chip"} data-tone={STATUS_TONE[f.status] || "neutral"}>{f.status}</span> {visible(f.text)} <span className="muted">({visible(f.source)})</span></li>)}
         </ul>
       </section>
     </div>

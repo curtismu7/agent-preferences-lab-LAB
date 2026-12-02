@@ -1,7 +1,13 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+// The canonical TopMenu carries one navigation copy for the desktop bar and another
+// for its phone sheet. Tests that drive the desktop use this explicit scope.
+const desktopNav = () => within(document.querySelector(".shell-bar__nav"));
+const tab = (name) => desktopNav().getByRole("link", { name });
 import userEvent from "@testing-library/user-event";
 import App, { MODE_LINES } from "./App";
+import { Verdict } from "./components/PreferencesGate";
 import { labelOffsets } from "./components/PatternDiagram";
 import { setJsonView } from "./components/JsonPane";
 
@@ -105,7 +111,7 @@ describe("shell", () => {
     await ready();
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK.*simulated.*Nothing here calls a real gateway, identity provider or tenant\./);
-    expect(screen.getByTestId("mode-select")).toHaveValue("mock");
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     const ev = calls.find((c) => c.url === "/api/mcp/tool");
     expect(ev.opts.headers["x-workspace"]).toMatch(/^[a-z0-9-]{1,40}$/);
   });
@@ -114,12 +120,42 @@ describe("shell", () => {
     await userEvent.click(screen.getByTestId("reset"));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/reset" && c.opts.method === "POST")).toBe(true));
   });
+  it("uses the shared menu sheet without duplicating the desktop navigation or vertical control", async () => {
+    await ready();
+    await userEvent.click(screen.getByTestId("mode-modal-ok"));
+    expect(document.querySelector(".shell-bar__nav")).not.toBeNull();
+    expect(document.querySelectorAll(".sheet__nav")).toHaveLength(1);
+    await userEvent.click(screen.getByTestId("menu-button"));
+    const sheet = await screen.findByTestId("menu-sheet");
+    for (const name of ["Preference gate", "Diagram", "Talk track"]) expect(within(sheet).getByRole("link", { name })).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("link", { name: "Diagram" }));
+    expect(screen.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+    expect(tab("Diagram")).toHaveAttribute("aria-current", "page");
+  });
+  it("uses the shared segmented mode and text controls beside the accessible mode dialog", async () => {
+    await ready();
+    const menu = screen.getByTestId("top-menu");
+    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
+    expect(screen.getAllByTestId("mode-modal")).toHaveLength(1);
+    expect(within(menu).getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
+    expect(within(menu).getByTestId("vertical-select")).toHaveValue("airlines");
+    await userEvent.click(within(menu).getByTestId("view-menu"));
+    expect(screen.getByTestId("view-font-stepper")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("view-theme-dark"));
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  });
 });
 
 describe("preference gate tab", () => {
+  it("keeps the scenario group separate from the shared mode-selector styles", async () => {
+    await ready();
+    expect(screen.getByRole("group", { name: "Scenario" })).toHaveClass("scenario-choices");
+    expect(screen.getByRole("group", { name: "Scenario" })).not.toHaveClass("seg");
+  });
   it("permits the allowed-read scenario and shows the tool, hops and facts", async () => {
     await ready();
-    expect(screen.getByTestId("verdict")).toHaveTextContent("PERMIT");
+    expect(screen.getByTestId("verdict")).toHaveAttribute("data-verdict", "allow");
     expect(screen.getByTestId("scenario-prefs")).toBeInTheDocument();
     expect(screen.getByTestId("hops")).toHaveTextContent(/traceparent: 00-a{32}-1{16}-01/);
     expect(screen.getByTestId("facts")).toHaveTextContent("inferred");
@@ -166,7 +202,14 @@ describe("preference gate tab", () => {
     await userEvent.selectOptions(screen.getByLabelText("Tool"), "create_transfer");
     await userEvent.click(screen.getByTestId("call-run"));
     await waitFor(() => expect(screen.getByTestId("challenge-list").textContent).toMatch(/hitl-/));
-    await userEvent.click(within(screen.getByTestId("challenge-list")).getByRole("button", { name: "Approve" }));
+    const challenge = within(screen.getByTestId("challenge-list")).getByText(/hitl-/).closest("article");
+    expect(challenge).toHaveClass("beat");
+    const actions = within(challenge).getByRole("group", { name: /Approval actions for hitl-/ });
+    // One screen primary belongs to the boundary call, not repeated challenge rows.
+    expect(within(actions).getByRole("button", { name: "Approve" })).toHaveAttribute("data-tone", "allow");
+    expect(within(actions).getByRole("button", { name: "Deny" })).toHaveAttribute("data-tone", "deny");
+    expect(screen.getByTestId("tool-call").querySelectorAll(".primary")).toHaveLength(1);
+    await userEvent.click(within(actions).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(screen.getByTestId("no-pending")).toBeInTheDocument());
   });
 });
@@ -174,10 +217,11 @@ describe("preference gate tab", () => {
 describe("diagram tab", () => {
   it("draws the boxes from /api/diagram and Simulate highlights a step; Reset clears it", async () => {
     await ready();
-    await userEvent.click(screen.getByRole("link", { name: "Diagram" }));
+    await userEvent.click(tab("Diagram"));
     expect(await screen.findByText("Tool boundary gate")).toBeInTheDocument();
     expect(calls.some((c) => c.url.startsWith("/api/diagram?vertical=airlines"))).toBe(true);
-    expect(screen.getByLabelText(/Step time/)).toBeInTheDocument();
+    expect(screen.getByTestId("pattern-step-bar").querySelector(".dk-stepbar")).not.toBeNull();
+    expect(screen.getByLabelText("Speed")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /simulate/i }));
     expect(await screen.findByTestId("pattern-now")).toHaveTextContent("Step 1: tools/call");
     await userEvent.click(screen.getByTestId("reset"));
@@ -188,9 +232,9 @@ describe("diagram tab", () => {
 describe("talk track and presenter mode", () => {
   it("lists the talk track; the open modal swallows P; after Got it presenter mode shows the say-text; Esc leaves", async () => {
     await ready();
-    await userEvent.click(screen.getByRole("link", { name: "Talk track" }));
+    await userEvent.click(tab("Talk track"));
     expect(screen.getByTestId("talk-track-list")).toHaveTextContent("Everything is simulated.");
-    await userEvent.click(screen.getByRole("link", { name: "Preference gate" }));
+    await userEvent.click(tab("Preference gate"));
     // the modal owns the keyboard while it is open: P reaches nothing behind it
     expect(screen.getByTestId("mode-modal")).toHaveTextContent(/^MOCK/);
     await userEvent.keyboard("p");
@@ -221,7 +265,7 @@ describe("the mode modal: every state the old banner had, and no banner left", (
   it("is the only mode label: no banner element or .banner, on any tab", async () => {
     await ready();
     for (const name of ["Diagram", "Talk track"]) {
-      await userEvent.click(screen.getByRole("link", { name }));
+      await userEvent.click(tab(name));
       expect(screen.queryByTestId("banner")).toBeNull();
       expect(document.querySelector(".banner")).toBeNull();
     }
@@ -249,7 +293,7 @@ describe("the mode modal: every state the old banner had, and no banner left", (
     await screen.findByRole("alert");
     expect(screen.queryByTestId("mode-modal")).toBeNull();
     fail();
-    await waitFor(() => expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock"));
+    await waitFor(() => expect(screen.getByTestId("mode")).toHaveTextContent("Mock"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
   it("Real: nothing until /api/info answers, then REAL, with the line that says the page is still mock", async () => {
@@ -281,6 +325,14 @@ describe("links from the content pack: /#scenario-<id>", () => {
 });
 
 describe("accessibility structure and display safety", () => {
+  it("identifies the decision even with a long reason and HITL challenge text", () => {
+    const { rerender } = render(<Verdict run={{ decision: "deny", status: 403, code: "agent_preferences_denied", reason: `Denied ${"because the agent preference forbids it ".repeat(12)}` }} />);
+    expect(screen.getByTestId("verdict")).toHaveAttribute("data-verdict", "deny");
+    expect(screen.getByTestId("verdict").querySelector(".reason")).toHaveTextContent(/because the agent preference forbids it/);
+    rerender(<Verdict run={{ decision: "hitl", status: 428, code: "agent_preferences_hitl", taskId: "hitl-9999", reason: "Human approval is required before this call may continue." }} />);
+    expect(screen.getByTestId("verdict")).toHaveAttribute("data-verdict", "wait");
+    expect(screen.getByTestId("verdict")).toHaveTextContent("hitl-9999");
+  });
   it("has one main landmark; the shell bar comes first, then main with no banner in it", async () => {
     await ready();
     expect(screen.getAllByRole("main")).toHaveLength(1);
@@ -289,8 +341,9 @@ describe("accessibility structure and display safety", () => {
     expect(root.firstElementChild.nextElementSibling).toBe(screen.getByRole("main"));
     expect(screen.getByRole("main").querySelector(".banner, [data-testid=banner]")).toBeNull();
     expect(document.querySelector("header.shell-bar .shell-right")).not.toBeNull(); // the TopMenu sits in the bar
-    expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
-    expect(screen.getByRole("link", { name: "Preference gate" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Diagram" })).not.toHaveAttribute("aria-current");
+    expect(screen.getAllByTestId("mode-modal")).toHaveLength(1);
+    expect(screen.getByTestId("mode")).toHaveTextContent("Mock");
+    expect(tab("Preference gate")).toHaveAttribute("aria-current", "page");
+    expect(tab("Diagram")).not.toHaveAttribute("aria-current");
   });
 });

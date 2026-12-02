@@ -21,7 +21,19 @@ export const MODE_LINES = {
   hosted: `Hosted and simulated: mock preferences, a mock Protect signal and a mock tool boundary. ${TAIL}`,
   real: `Real mode is set, but the preferences, the Protect signal and the tool boundary on this page are still mock. ${TAIL}`,
 };
+
 const THEMES = ["auto", "light", "dark"];
+function useTheme() {
+  const [theme, setTheme] = useState(() => {
+    try { const saved = window.localStorage.getItem("aplab.theme"); return THEMES.includes(saved) ? saved : "auto"; } catch { return "auto"; }
+  });
+  useEffect(() => {
+    if (theme === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", theme);
+    try { window.localStorage.setItem("aplab.theme", theme); } catch { /* storage blocked */ }
+  }, [theme]);
+  return [theme, setTheme];
+}
 
 const hashParts = () => {
   const h = window.location.hash.replace("#", "");
@@ -41,8 +53,8 @@ export default function App() {
   const [presenter, setPresenter] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [resetMsg, setResetMsg] = useState("");
-  const [theme, setTheme] = useState(() => { try { const t = window.localStorage.getItem("aplab.theme"); return THEMES.includes(t) ? t : "auto"; } catch { return "auto"; } });
-  const [fontStep, setFontStep] = useState(() => { try { const f = window.localStorage.getItem("aplab.font"); return ["S", "M", "L"].includes(f) ? f : "M"; } catch { return "M"; } });
+  const [theme, setTheme] = useTheme();
+  const [fontStep, setFontStep] = useState("M");
 
   useEffect(() => { getJson("/api/info").then(setInfo, () => setInfo(null)); }, []);
   useEffect(() => { getJson(`/api/scenarios?vertical=${encodeURIComponent(vertical)}`).then((j) => { setStory(j); setError(null); }, (e) => setError(e.message)); }, [vertical]);
@@ -64,15 +76,14 @@ export default function App() {
     return () => window.removeEventListener("keydown", on);
   }, []);
 
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", theme);
-    try { window.localStorage.setItem("aplab.theme", theme); } catch { /* storage blocked */ }
-  }, [theme]);
-  useEffect(() => {
-    applyFontSize(fontStep);
-    try { window.localStorage.setItem("aplab.font", fontStep); } catch { /* storage blocked */ }
-  }, [fontStep]);
+  useEffect(() => { applyFontSize(fontStep); }, [fontStep]);
+
+  const closeMenuOnTab = (event) => {
+    const link = event.target.closest(".sheet__nav a");
+    if (!link || !event.currentTarget.contains(link)) return;
+    const menu = event.currentTarget.querySelector('[data-testid="menu-button"]');
+    if (menu?.getAttribute("aria-expanded") === "true") menu.click();
+  };
 
   const reset = useCallback(async () => {
     const ok = await resetWorkspace().catch(() => false);
@@ -84,15 +95,18 @@ export default function App() {
   const mock = hosted ? MODE_LINES.hosted : MODE_LINES.mock;
   return (
     <div className={`app${presenter ? " app--presenter" : ""}`}>
-      <header className="shell-bar">
-        <span className="shell-brand">
-          <span className="shell-logo" aria-hidden="true">AP</span>
-          <h1>Agent Preferences Lab</h1>
-          {info && info.mode === "real"
-            ? <span className="shell-badge shell-badge--real" data-testid="mode-badge">Real</span>
-            : <span className="shell-badge" data-testid="mode-badge">Mock</span>}
-        </span>
-        <nav className="shell-nav" aria-label="Lab sections">
+      <header className="shell-bar" onClick={closeMenuOnTab}>
+        <div className="shell-brand">
+          <span className="brand-mark" aria-hidden="true">◈</span>
+          <span className="shell-brand__text">
+            <h1>Agent Preferences Lab</h1>
+            <span className="shell-brand__tag">Preferences, detection &amp; the tool boundary</span>
+          </span>
+          <span className={`mode-chip${info?.mode === "real" ? " shell-badge--real" : ""}`} data-mode={info?.mode === "real" ? "real" : "mock"} data-testid="mode">
+            {info?.mode === "real" ? "Real (simulated)" : "Mock"}
+          </span>
+        </div>
+        <nav className="shell-bar__nav" aria-label="Lab sections">
           {TABS.map((t) => (
             <a key={t.id} href={`#${t.id}`} aria-current={tab === t.id ? "page" : undefined}
               onClick={(e) => { e.preventDefault(); select(t.id); }}>{t.label}</a>
@@ -113,8 +127,20 @@ export default function App() {
           help={{ href: "https://github.com/curtismu7/agent-preferences-lab#readme" }}
           version={info?.version || null}
           onReset={reset}
+          extra={<VerifyMark id="agent-preferences-lab" />}
         >
-          <VerifyMark id="agent-preferences-lab" />
+          <nav className="sheet__nav" aria-label="Lab sections">
+            {TABS.map((t) => (
+              <a key={t.id} href={`#${t.id}`} aria-current={tab === t.id ? "page" : undefined}
+                onClick={(e) => { e.preventDefault(); select(t.id); }}>{t.label}</a>
+            ))}
+            <label className="sheet__vertical">
+              Vertical
+              <select aria-label="Vertical" data-testid="sheet-vertical-select" value={vertical} onChange={(e) => setVertical(e.target.value)}>
+                {(story?.verticals || ["airlines"]).map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </label>
+          </nav>
         </TopMenu>
       </header>
       <main className="page">
@@ -125,8 +151,12 @@ export default function App() {
           {error ? null : !story ? <p className="muted">Loading...</p> : (
             <>
               {presenter && tab !== "talk" && (
-                <aside className="presenter-say" data-testid="presenter-say" aria-label="Talk track">
-                  {story.talkTrack.filter((t) => (tab === "gate" ? ["say-first", "preferences", "boundary", "hitl", "protect", "unverified"] : ["say-first"]).includes(t.id)).map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
+                <aside className="presenter-say notice" data-tone="info" data-testid="presenter-say" aria-label="Talk track">
+                  <svg className="notice__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>
+                  <strong className="notice__title">Say this</strong>
+                  <div className="notice__body">
+                    {story.talkTrack.filter((t) => (tab === "gate" ? ["say-first", "preferences", "boundary", "hitl", "protect", "unverified"] : ["say-first"]).includes(t.id)).map((t) => <p key={t.id}><strong>{t.title}.</strong> {t.say}</p>)}
+                  </div>
                 </aside>
               )}
               {tab === "gate" && <PreferencesGate key={vertical} story={story} resetSignal={resetSignal} requestedId={requested} onSelect={pickScenario} onRun={setLastRun} />}

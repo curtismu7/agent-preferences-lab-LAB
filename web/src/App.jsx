@@ -129,6 +129,7 @@ export default function App() {
           fontSize={{ value: fontStep, onChange: setFontStep }}
           present={{ active: presenter, onToggle: () => setPresenter((v) => !v) }}
           talkTrack={{ active: tab === "talk", onToggle: () => select("talk") }}
+          shelf
           help={{ href: "https://github.com/curtismu7/agent-preferences-lab#readme" }}
           version={info?.version || null}
           onReset={reset}

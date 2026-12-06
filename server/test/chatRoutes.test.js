@@ -63,6 +63,27 @@ test('mock chat: an over-cap write creates the same HITL challenge the button pa
   });
 });
 
+test('mock chat: approving the challenge in the panel lets the chat retry pass ONCE, then the receipt is spent', async () => {
+  await withServer(async (base) => {
+    await fetch(`${base}/api/preferences`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-workspace': 'chat-4' }, body: JSON.stringify({ allowedActions: ['read', 'write'], maxAmount: 500, detectAgent: true, unknownAgentPolicy: 'hitl', resetDetection: true }) });
+    const first = await post(base, { message: 'Send 750 to the vendor' }, { 'x-workspace': 'chat-4' });
+    assert.equal(first.body.run.decision, 'hitl');
+    const taskId = first.body.run.taskId;
+    // The presenter approves it in the panel (the page's own respond route):
+    const responded = await (await fetch(`${base}/api/challenges/${taskId}/respond`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-workspace': 'chat-4' }, body: JSON.stringify({ decision: 'approved', respondedBy: 'chat-4' }) })).json();
+    assert.equal(responded.challenge.status, 'approved');
+    // The chat retry passes, quoting the receipt:
+    const retry = await (await post(base, { message: 'Send 750 to the vendor' }, { 'x-workspace': 'chat-4' })).body;
+    assert.equal(retry.run.decision, 'permit');
+    assert.match(retry.reply, new RegExp(taskId));
+    assert.equal(retry.run.viaHitl, taskId);
+    // A third ask is held again: the receipt was single use.
+    const third = await (await post(base, { message: 'Send 750 to the vendor' }, { 'x-workspace': 'chat-4' })).body;
+    assert.equal(third.run.decision, 'hitl');
+    assert.notEqual(third.run.taskId, taskId);
+  });
+});
+
 test('mock chat: bad and empty messages are 400 bad_message; a long one is refused with the limit named', async () => {
   await withServer(async (base) => {
     assert.equal((await post(base, { message: '' })).status, 400);

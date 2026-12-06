@@ -52,9 +52,9 @@ const CHAT_NOTE = {
 // The kit's onSend spreads its return into the agent message: adapt the API's { ok, status, body }
 // to { text, run, error } — an error status renders as a chat error line, never a thrown promise.
 const chatSend = async (message) => {
-  const { ok, body } = await sendChat({ message });
-  if (!ok) return { error: true, text: body.message || body.error || `The chat failed (HTTP ${body.status ?? ""}).`.replace("  ", " ") };
-  return { text: body.reply, run: body.run ?? null, steps: body.steps ?? null };
+  const { ok, status, body } = await sendChat({ message });
+  if (!ok) return { error: true, text: body.message || body.error || `The chat failed (HTTP ${status}).` };
+  return { text: body.reply ?? "", run: body.run ?? null, steps: body.steps ?? null };
 };
 
 const hashParts = () => {

@@ -124,7 +124,12 @@ export function mockTurn({ message, history } = {}, deps = {}) {
   const prefs = deps.prefsState ?? prefsNow(); // the state the gate measures against, after any edit above
   const tier = getRequiredTier(plan.tool);
   const amount = plan.params.amount ?? null;
-  const result = evaluatePreferences({ prefs, requiredTier: tier, amount, detectedAgent: detected });
+  // HITL receipt (single use, the same rule the button path runs): an approved challenge for this
+  // tool discharges the block for ONE retried call, then the receipt is consumed.
+  const approved = deps.takeApprovedChallenge ? deps.takeApprovedChallenge(plan.tool) : null;
+  const result = approved
+    ? { decision: 'permit', status: 200, code: 'agent_preferences_permit', reason: null, viaHitl: approved.taskId }
+    : evaluatePreferences({ prefs, requiredTier: tier, amount, detectedAgent: detected });
   // A held call creates the same challenge the button path creates: one taskId, in the workspace's
   // store, so the approval panel below the chat shows it and an approval lets the retry pass once.
   let taskId = null;
@@ -137,14 +142,16 @@ export function mockTurn({ message, history } = {}, deps = {}) {
   // The reply quotes the gate's own words (its reason), the way the page's verdict does.
   const held = taskId ? ` It is challenge ${taskId} — approve or deny it in the approval panel below; an approved challenge lets the retried call pass once.` : ' Approve or deny it in the approval panel below — an approved challenge lets the retried call pass once.';
   const said = result.decision === 'permit'
-    ? `The gate permitted ${plan.tool}${amount !== null ? ` (${amount})` : ''}: ${result.reason || 'the tier is allowed and nothing flagged the session.'}`
+    ? (result.viaHitl
+      ? `The gate permitted ${plan.tool}${amount !== null ? ` (${amount})` : ''} on the approved challenge ${result.viaHitl} (single use — the receipt is now spent): ${result.reason || 'the tier is allowed and nothing flagged the session.'}`
+      : `The gate permitted ${plan.tool}${amount !== null ? ` (${amount})` : ''}: ${result.reason || 'the tier is allowed and nothing flagged the session.'}`)
     : result.decision === 'deny'
       ? `The gate refused ${plan.tool} (HTTP 403): ${result.reason}. Nothing more will be tried for this ask.`
       : `The gate held ${plan.tool} for a human (HTTP 428): ${result.reason}.${held}`;
   return {
     mode: 'mock',
     reply: said,
-    run: { ok: result.decision === 'permit', headline: result.decision === 'permit' ? 'ran' : result.decision === 'deny' ? 'refused' : 'held for approval', detail: result.reason || plan.tool, decision: result.decision, status: result.status, tool: plan.tool, reason: result.reason, taskId, hops: deps.buildHops ? deps.buildHops({ decision: result.decision, code: result.code, reason: result.reason, tool: plan.tool, detectedAgent: detected, scenario: 'chat' }) : [] },
+    run: { ok: result.decision === 'permit', headline: result.decision === 'permit' ? 'ran' : result.decision === 'deny' ? 'refused' : 'held for approval', detail: result.reason || plan.tool, decision: result.decision, status: result.status, tool: plan.tool, reason: result.reason, taskId, viaHitl: result.viaHitl ?? null, hops: deps.buildHops ? deps.buildHops({ decision: result.decision, code: result.code, reason: result.reason, tool: plan.tool, detectedAgent: detected, scenario: 'chat' }) : [] },
     steps,
   };
 }

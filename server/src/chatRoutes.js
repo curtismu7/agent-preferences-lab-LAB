@@ -4,7 +4,7 @@
 // tool; without the key it answers 503 agent_not_configured and Mock keeps working. The mode shown
 // is the mode that runs (rule 19). No model in Mock: netguard's mock-attempt count stays 0.
 import { mockTurn, CHAT_LIMITS } from './chatMock.js';
-import { agentConfig, AgentError } from './chatAgent.js';
+import { agentConfig } from './chatAgent.js';
 import { workspaceFrom } from './workspaces.js';
 
 const ENV_PREFIX = 'APREF';
@@ -29,6 +29,7 @@ export function mountChat(app, { getMode, env = process.env, workspaces, challen
         setDetection: (d, rule) => workspaces.setDetection(ws, d, rule),
         createChallenge: ({ tool, reason }) => challenges.create({ tool, reason, userId: ws }),
         recordChallenge: (taskId) => workspaces.recordChallenge(ws, taskId),
+        takeApprovedChallenge: (tool) => workspaces.takeApprovedChallenge(ws, tool),
         buildHops: ({ decision, code, reason, tool, detectedAgent, scenario }) => {
           const trace = newTrace(req.headers.traceparent);
           const hops = buildHops({ trace, cast: { castHost: 'airguard' }, decision, code, reason, tool, detectedAgent, scenario });

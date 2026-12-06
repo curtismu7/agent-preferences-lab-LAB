@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import PreferencesGate from "./components/PreferencesGate";
+import ChatPanel from "./chat-agent/ChatPanel";
 import DiagramTab from "./components/DiagramTab";
 import TalkTrack from "./components/TalkTrack";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu";
 import VerifyMark from "./components/VerifyMark.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
-import { getJson, resetWorkspace, setMode } from "./api";
+import { getJson, resetWorkspace, setMode, sendChat } from "./api";
 
 export const TABS = [
   { id: "gate", label: "Preference gate" },
@@ -34,6 +35,27 @@ function useTheme() {
   }, [theme]);
   return [theme, setTheme];
 }
+
+// The chat panel's session, shared by the chat-agent kit (rule 31). The panel renders; the lab owns
+// the words: starters in the visitor's words, and the note that says what Mock does here.
+const CHAT_STARTERS = [
+  "Show my accounts",
+  "Send 750 to the vendor",
+  "Only allow my agent to read",
+  "Cap my agent at 500, then pay the bill",
+  "What if an AI agent is detected?",
+];
+const CHAT_NOTE = {
+  mock: "SIMULATED agent. No model is called: it reads your message, sets the same preferences and runs the same mock gate the page's buttons run, then reports what the gate decided.",
+  real: "REAL agent. Each message calls the model through the Anthropic API (billed to the key in this lab's .env); every gate answer it reports comes from this lab's real mock machinery.",
+};
+// The kit's onSend spreads its return into the agent message: adapt the API's { ok, status, body }
+// to { text, run, error } — an error status renders as a chat error line, never a thrown promise.
+const chatSend = async (message) => {
+  const { ok, body } = await sendChat({ message });
+  if (!ok) return { error: true, text: body.message || body.error || `The chat failed (HTTP ${body.status ?? ""}).`.replace("  ", " ") };
+  return { text: body.reply, run: body.run ?? null, steps: body.steps ?? null };
+};
 
 const hashParts = () => {
   const h = window.location.hash.replace("#", "");
@@ -98,6 +120,7 @@ export default function App() {
 
   const hosted = story ? !!story.hosted : !!(info && info.hosted);
   const mock = hosted ? MODE_LINES.hosted : MODE_LINES.mock;
+  const mode = info?.mode === "real" ? "real" : "mock";
   return (
     <div className={`app${presenter ? " app--presenter" : ""}`}>
       <header className="shell-bar" onClick={closeMenuOnTab}>
@@ -165,6 +188,13 @@ export default function App() {
                   </div>
                 </aside>
               )}
+              {/* Rule 31: the chat is the lab's front door — the first thing in main, on every tab's page. */}
+              <ChatPanel
+                mode={mode}
+                starters={CHAT_STARTERS}
+                note={CHAT_NOTE}
+                onSend={chatSend}
+              />
               {tab === "gate" && <PreferencesGate key={vertical} story={story} resetSignal={resetSignal} requestedId={requested} onSelect={pickScenario} onRun={setLastRun} />}
               {tab === "diagram" && <DiagramTab vertical={vertical} resetSignal={resetSignal} run={lastRun} />}
               {tab === "talk" && <TalkTrack talk={story.talkTrack} />}

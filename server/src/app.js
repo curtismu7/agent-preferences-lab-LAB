@@ -17,6 +17,7 @@ import {
 } from './preferences.js';
 import { buildHops, newTrace } from './trace.js';
 import { createWorkspaces, workspaceFrom } from './workspaces.js';
+import { mountChat } from './chatRoutes.js';
 import { shelfInfo } from './shelfLink.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -146,6 +147,15 @@ export function createApp({ health = createHealth(), configFile = CONFIG, hosted
   api.get('/runs', withWorkspace((ws, _req, res) => res.json(workspaces.runs(ws))));
   // Reset clears this workspace's preferences (back to defaults), detection flag, challenges and runs.
   api.post('/reset', withWorkspace((ws, _req, res) => { workspaces.resetWorkspace(ws); challenges.reset(); res.json({ reset: 'ok', workspace: ws }); }));
+  // The chat mounts inside the api router, before its 404: same Host/origin guards and body limit.
+  mountChat(api, {
+    getMode: modeFrom,
+    env,
+    workspaces,
+    challenges,
+    buildHops,
+    newTrace,
+  });
   api.use((_req, res) => res.status(404).json({ error: 'not_found' }));
   app.use('/api', api);
   // Errors become short JSON. Express's default handler would send an HTML stack trace with absolute file paths.

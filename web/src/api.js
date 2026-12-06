@@ -42,6 +42,14 @@ export async function runTool(payload) {
 
 export const listChallenges = () => getJson("/api/challenges");
 
+// POST /api/chat (rule 31): the lab's conversational front door. 400/503 are DATA here, not errors.
+export async function sendChat(payload) {
+  const r = await workspaceFetch("/api/chat", { method: "POST", body: JSON.stringify(payload) });
+  let body = {};
+  try { body = await r.json(); } catch { /* not JSON */ }
+  return { ok: r.ok, status: r.status, body };
+}
+
 export async function respondChallenge(id, payload) {
   const r = await workspaceFetch(`/api/challenges/${encodeURIComponent(String(id))}/respond`, { method: "POST", body: JSON.stringify(payload) });
   let body = {};

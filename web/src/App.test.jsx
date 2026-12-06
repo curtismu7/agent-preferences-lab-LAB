@@ -98,6 +98,11 @@ function mockFetch() {
       return json({ challenge: { taskId: id, status: b.decision }, workspace: "t" });
     }
     if (url === "/api/runs") return json({ workspace: "t", runs: [] });
+    if (url === "/api/chat/meta") return json({ mode: "mock", agent: { configured: false, model: null, reason: "Set APREF_ANTHROPIC_API_KEY in the lab .env, then restart. Mock chat works without it." }, limits: { messageChars: 2000 } });
+    if (url === "/api/chat" && opts.method === "POST") {
+      const b = JSON.parse(opts.body);
+      return json(override.chat ? override.chat(b) : { mode: "mock", reply: "Mock chat reply for testing.", run: { ok: true, headline: "ran", detail: "the gate permitted" } });
+    }
     if (url === "/api/reset") { override = {}; return json({ reset: "ok" }); }
     return json({}, 404);
   });
@@ -380,5 +385,60 @@ describe("accessibility structure and display safety", () => {
     expect(screen.getByTestId("mode")).toHaveTextContent("Mock");
     expect(tab("Preference gate")).toHaveAttribute("aria-current", "page");
     expect(tab("Diagram")).not.toHaveAttribute("aria-current");
+  });
+});
+
+describe("the agent chat drives the lab (rule 31, sweep §5)", () => {
+  it("a fresh load shows the chat panel as the first thing in main, before the gate walkthrough", async () => {
+    await ready();
+    const main = screen.getByRole("main");
+    const first = main.querySelector("section, .chat-agent");
+    expect(screen.getByTestId("chat-panel")).toBeInTheDocument();
+    const chat = screen.getByTestId("chat-panel");
+    // The chat is the first section of main: the view the lab opens on.
+    const sections = [...main.querySelectorAll(":scope > *")];
+    expect(sections.indexOf(chat)).toBeLessThan(sections.findIndex((n) => n.querySelector?.('[data-testid="scenario-choices"], [role="group"][aria-label="Scenario"]')));
+    expect(within(chat).getByTestId("chat-note")).toHaveTextContent(/SIMULATED/i);
+  });
+
+  it("the chat greets with starters that send, and the typed box sends too; the walkthrough stays below", async () => {
+    override.chat = () => ({ mode: "mock", reply: "The gate permitted get_my_accounts.", run: { ok: true, headline: "ran", detail: "permit" } });
+    await ready();
+    const chat = screen.getByTestId("chat-panel");
+    const starter = within(chat).getAllByTestId("chat-starter")[0];
+    await userEvent.click(starter);
+    await waitFor(() => expect(within(chat).getAllByTestId("chat-msg-agent").length).toBeGreaterThan(0));
+    // A typed message sends as well.
+    await userEvent.type(within(chat).getByTestId("chat-input"), "show my accounts");
+    await userEvent.click(within(chat).getByTestId("chat-send"));
+    await waitFor(() => expect(within(chat).getAllByTestId("chat-msg-you").length).toBe(2));
+    // The gate walkthrough is still on the page (secondary), with its scenario group and verdict.
+    expect(screen.getByRole("group", { name: "Scenario" })).toBeInTheDocument();
+    expect(screen.getByTestId("verdict")).toBeInTheDocument();
+  });
+
+  it("the chat panel is skipped when the visitor runs a scenario: the page below the chat still drives the gate", async () => {
+    await ready();
+    // Scenario buttons keep working with the chat above them.
+    await userEvent.click(screen.getByRole("button", { name: /Denied: Protect detection/ }));
+    await waitFor(() => expect(screen.getByTestId("verdict")).toHaveTextContent("DENY"));
+  });
+
+  it("the chat survives a failing /api/chat/meta (meta is optional) and still renders the starters", async () => {
+    globalThis.fetch = vi.fn(async (url, opts = {}) => {
+      calls.push({ url, opts });
+      const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+      if (url === "/api/chat/meta") return json({ error: "down" }, 500);
+      if (url.startsWith("/api/scenarios")) return json(STORY);
+      if (url === "/api/info") return json({ mode: "mock", simulated: true, hosted: false });
+      if (url === "/api/preferences" && (!opts.method || opts.method === "GET")) return json({ preferences: DEFAULT_PREFS, detectedAgent: false, detectedRule: null, tools: STORY.tools, workspace: "t" });
+      if (url === "/api/challenges") return json({ pending: [], all: [], workspace: "t" });
+      if (url === "/api/runs") return json({ workspace: "t", runs: [] });
+      return json({}, 404);
+    });
+    render(<App />);
+    await screen.findByText("Permitted: read tool, read allowed");
+    expect(screen.getByTestId("chat-panel")).toBeInTheDocument();
+    expect(screen.getAllByTestId("chat-starter").length).toBeGreaterThan(0);
   });
 });

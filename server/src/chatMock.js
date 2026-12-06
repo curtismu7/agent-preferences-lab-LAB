@@ -143,7 +143,7 @@ export function mockTurn({ message, history } = {}, deps = {}) {
   const held = taskId ? ` It is challenge ${taskId} — approve or deny it in the approval panel below; an approved challenge lets the retried call pass once.` : ' Approve or deny it in the approval panel below — an approved challenge lets the retried call pass once.';
   const said = result.decision === 'permit'
     ? (result.viaHitl
-      ? `The gate permitted ${plan.tool}${amount !== null ? ` (${amount})` : ''} on the approved challenge ${result.viaHitl} (single use — the receipt is now spent): ${result.reason || 'the tier is allowed and nothing flagged the session.'}`
+      ? `The gate permitted ${plan.tool}${amount !== null ? ` (${amount})` : ''} on the approved challenge ${result.viaHitl} (single use — the receipt is now spent).`
       : `The gate permitted ${plan.tool}${amount !== null ? ` (${amount})` : ''}: ${result.reason || 'the tier is allowed and nothing flagged the session.'}`)
     : result.decision === 'deny'
       ? `The gate refused ${plan.tool} (HTTP 403): ${result.reason}. Nothing more will be tried for this ask.`
